@@ -4,8 +4,14 @@
  * Scans installed applications and retrieves permission information
  */
 
-import { v4 as uuidv4 } from "uuid";
 import { InstalledApp } from "@/types/app";
+
+/**
+ * Simple ID generator (no crypto dependency)
+ */
+function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
 
 /**
  * Mock app data for development
@@ -13,7 +19,7 @@ import { InstalledApp } from "@/types/app";
  */
 const MOCK_APPS: InstalledApp[] = [
   {
-    id: uuidv4(),
+    id: generateId(),
     packageId: "com.google.android.apps.maps",
     appName: "Google Maps",
     version: "10.50.0",
@@ -26,7 +32,7 @@ const MOCK_APPS: InstalledApp[] = [
     permissions: ["location", "camera", "contacts"],
   },
   {
-    id: uuidv4(),
+    id: generateId(),
     packageId: "com.facebook.katana",
     appName: "Facebook",
     version: "425.0",
@@ -39,7 +45,7 @@ const MOCK_APPS: InstalledApp[] = [
     permissions: ["location", "camera", "microphone", "contacts", "calendar"],
   },
   {
-    id: uuidv4(),
+    id: generateId(),
     packageId: "com.whatsapp",
     appName: "WhatsApp",
     version: "24.2.0",

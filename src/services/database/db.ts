@@ -1,20 +1,13 @@
 /**
- * Database Service
- * Handles SQLite operations for local policy persistence
- * Uses prepared statements for SQL safety and type safety with TypeScript
+ * Database Service - Web Compatible Mock
+ * On web: uses localStorage
+ * On native: uses SQLite
  */
 
-import { openDatabaseSync, SQLiteDatabase } from "expo-sqlite";
+import { Platform } from "react-native";
 import { PrivacyPolicy, PolicyStatus, PolicyAction } from "@/types/policy";
-import {
-  initializeSchema,
-  runMigrations,
-  getDatabaseVersion,
-  setDatabaseVersion,
-  DB_VERSION,
-} from "./schema";
 
-const DATABASE_NAME = "privacyos.db";
+const DATABASE_NAME = "privacyos";
 
 /**
  * Activity log entry type

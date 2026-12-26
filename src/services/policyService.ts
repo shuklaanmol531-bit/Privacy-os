@@ -1,12 +1,18 @@
 /**
  * PolicyService
  * Manages privacy policy creation, retrieval, and enforcement
+ * Uses localStorage for web, can be extended to SQLite for native
  */
 
-import { v4 as uuidv4 } from "uuid";
 import { PrivacyPolicy, PolicyStatus, PolicyAction } from "@/types/policy";
-import { databaseService } from "./database/db";
 import { MLService, mlService } from "./mlService";
+
+/**
+ * Simple ID generator
+ */
+function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
 
 /**
  * PolicyService
@@ -14,42 +20,72 @@ import { MLService, mlService } from "./mlService";
  */
 export class PolicyService {
   private mlService: MLService;
+  private policies: Map<string, PrivacyPolicy> = new Map();
+  private initialized = false;
 
   constructor(mlService: MLService) {
     this.mlService = mlService;
+    this.loadFromStorage();
+  }
+
+  /**
+   * Load policies from localStorage
+   */
+  private loadFromStorage(): void {
+    if (this.initialized) return;
+    try {
+      if (typeof localStorage !== "undefined") {
+        const data = localStorage.getItem("privacyos_policies");
+        if (data) {
+          const policies = JSON.parse(data) as PrivacyPolicy[];
+          policies.forEach((p) => this.policies.set(p.id, p));
+        }
+      }
+    } catch (error) {
+      console.error("Failed to load policies from storage:", error);
+    }
+    this.initialized = true;
+  }
+
+  /**
+   * Save policies to localStorage
+   */
+  private saveToStorage(): void {
+    try {
+      if (typeof localStorage !== "undefined") {
+        const policies = Array.from(this.policies.values());
+        localStorage.setItem("privacyos_policies", JSON.stringify(policies));
+      }
+    } catch (error) {
+      console.error("Failed to save policies to storage:", error);
+    }
   }
 
   /**
    * Create a new policy
-   *
-   * @param appId Application ID
-   * @param permissionId Permission ID
-   * @param action Policy action (ALLOW, DENY, ASK, ASK_ONCE)
-   * @param description Natural language description
-   * @returns Created policy
    */
   async createPolicy(
     appId: string,
     permissionId: string,
-    action: PolicyAction,
+    action: string,
     description: string
   ): Promise<PrivacyPolicy> {
     const policy: PrivacyPolicy = {
-      id: uuidv4(),
+      id: generateId(),
       naturalLanguageInput: description,
       applicationId: appId,
       permission: permissionId,
-      action,
+      action: action as PolicyAction,
       status: PolicyStatus.PENDING_VERIFICATION,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    await databaseService.createPolicy(policy);
+    this.policies.set(policy.id, policy);
+    this.saveToStorage();
 
-    // Log this in ML training data - convert PolicyAction to ML decision
-    const mlDecision = action === PolicyAction.ALLOW ? "ALLOW" :
-                       action === PolicyAction.BLOCK ? "DENY" : "ASK";
+    // Record for ML training
+    const mlDecision = action === "ALLOW" ? "ALLOW" : action === "BLOCK" ? "DENY" : "ASK";
     this.mlService.recordUserDecision(appId, permissionId, mlDecision);
 
     return policy;
@@ -57,79 +93,68 @@ export class PolicyService {
 
   /**
    * Get all policies
-   *
-   * @returns Array of all policies
    */
   async getPolicies(): Promise<PrivacyPolicy[]> {
-    return databaseService.getPolicies();
+    this.loadFromStorage();
+    return Array.from(this.policies.values());
   }
 
   /**
    * Get policy by ID
-   *
-   * @param policyId Policy ID
-   * @returns Policy or null
    */
   async getPolicy(policyId: string): Promise<PrivacyPolicy | null> {
-    return databaseService.getPolicyById(policyId);
+    this.loadFromStorage();
+    return this.policies.get(policyId) || null;
   }
 
   /**
    * Get policies for a specific app
-   *
-   * @param appId Application ID
-   * @returns Array of policies for this app
    */
   async getPoliciesForApp(appId: string): Promise<PrivacyPolicy[]> {
-    return databaseService.getPoliciesByApplicationId(appId);
+    this.loadFromStorage();
+    return Array.from(this.policies.values()).filter((p) => p.applicationId === appId);
   }
 
   /**
    * Get policies by status
-   *
-   * @param status Policy status
-   * @returns Array of policies with given status
    */
   async getPoliciesByStatus(status: PolicyStatus): Promise<PrivacyPolicy[]> {
-    return databaseService.getPoliciesByStatus(status);
+    this.loadFromStorage();
+    return Array.from(this.policies.values()).filter((p) => p.status === status);
   }
 
   /**
    * Update a policy
-   *
-   * @param policyId Policy ID
-   * @param updates Partial policy updates
-   * @returns Updated policy
    */
   async updatePolicy(
     policyId: string,
     updates: Partial<PrivacyPolicy>
   ): Promise<PrivacyPolicy | null> {
-    await databaseService.updatePolicy(policyId, updates);
-    return this.getPolicy(policyId);
+    const policy = this.policies.get(policyId);
+    if (!policy) return null;
+
+    const updated = { ...policy, ...updates, updatedAt: new Date() };
+    this.policies.set(policyId, updated);
+    this.saveToStorage();
+
+    return updated;
   }
 
   /**
    * Delete a policy
-   *
-   * @param policyId Policy ID
    */
   async deletePolicy(policyId: string): Promise<void> {
-    await databaseService.deletePolicy(policyId);
+    this.policies.delete(policyId);
+    this.saveToStorage();
   }
 
   /**
-   * Evaluate if a permission should be allowed based on policies
-   *
-   * @param appId Application ID
-   * @param permissionId Permission ID
-   * @returns Action to take: ALLOW, DENY, ASK, or ASK_ONCE
+   * Evaluate if a permission should be allowed
    */
   async evaluatePolicyForPermission(
     appId: string,
     permissionId: string
   ): Promise<PolicyAction> {
-    // Get all policies for this app and permission
     const policies = await this.getPoliciesForApp(appId);
     const matchingPolicy = policies.find((p) => p.permission === permissionId);
 
@@ -137,7 +162,7 @@ export class PolicyService {
       return matchingPolicy.action;
     }
 
-    // No explicit policy found - use ML recommendation
+    // No explicit policy - use ML recommendation
     const mlPrediction = await this.mlService.predictPolicy(appId, permissionId);
     if (mlPrediction && mlPrediction.confidence > 0.7) {
       return this._actionFromPrediction(mlPrediction.recommendation);
@@ -148,34 +173,15 @@ export class PolicyService {
   }
 
   /**
-   * Get policies with ML recommendations
-   *
-   * @returns Array of policies with ML confidence scores
+   * Clear all policies
    */
-  async getPoliciesWithRecommendations(): Promise<
-    Array<PrivacyPolicy & { mlConfidence?: number; mlRecommendation?: string }>
-  > {
-    const policies = await this.getPolicies();
-
-    return Promise.all(
-      policies.map(async (policy) => {
-        const prediction = await this.mlService.predictPolicy(
-          policy.applicationId,
-          policy.permission
-        );
-        return {
-          ...policy,
-          mlConfidence: prediction?.confidence,
-          mlRecommendation: prediction?.recommendation,
-        };
-      })
-    );
+  async clearAllPolicies(): Promise<void> {
+    this.policies.clear();
+    this.saveToStorage();
   }
 
   /**
-   * Get dashboard statistics
-   *
-   * @returns Stats object
+   * Get statistics
    */
   async getDashboardStats(): Promise<{
     totalPolicies: number;
@@ -184,29 +190,21 @@ export class PolicyService {
     failedPolicies: number;
   }> {
     const policies = await this.getPolicies();
-    const stats = await databaseService.getStatistics();
 
     return {
-      totalPolicies: stats.totalPolicies,
-      verifiedPolicies: stats.policiesByStatus[PolicyStatus.VERIFIED] || 0,
-      pendingPolicies:
-        (stats.policiesByStatus[PolicyStatus.PENDING_VERIFICATION] || 0) +
-        (stats.policiesByStatus[PolicyStatus.NEEDS_USER_ACTION] || 0),
-      failedPolicies: stats.policiesByStatus[PolicyStatus.FAILED] || 0,
+      totalPolicies: policies.length,
+      verifiedPolicies: policies.filter((p) => p.status === PolicyStatus.VERIFIED).length,
+      pendingPolicies: policies.filter(
+        (p) =>
+          p.status === PolicyStatus.PENDING_VERIFICATION ||
+          p.status === PolicyStatus.NEEDS_USER_ACTION
+      ).length,
+      failedPolicies: policies.filter((p) => p.status === PolicyStatus.FAILED).length,
     };
   }
 
   /**
-   * Clear all policies
-   * WARNING: This cannot be undone
-   */
-  async clearAllPolicies(): Promise<void> {
-    await databaseService.clearAllPolicies();
-  }
-
-  /**
    * Convert ML recommendation to policy action
-   * @private
    */
   private _actionFromPrediction(
     recommendation: "ALLOW" | "DENY" | "ASK"
@@ -229,8 +227,6 @@ let instance: PolicyService | null = null;
 
 /**
  * Get or create policy service
- *
- * @returns PolicyService instance
  */
 export function getPolicyService(): PolicyService {
   if (!instance) {
