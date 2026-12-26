@@ -71,7 +71,7 @@ const MOCK_APPS: InstalledApp[] = [
     permissions: ["contacts", "calendar"],
   },
   {
-    id: uuidv4(),
+    id: generateId(),
     packageId: "com.spotify.music",
     appName: "Spotify",
     version: "8.8.0",

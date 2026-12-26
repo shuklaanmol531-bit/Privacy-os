@@ -3,9 +3,15 @@
  * Logs and retrieves permission access activities
  */
 
-import { v4 as uuidv4 } from "uuid";
 import { ActivityLog, ActivityContext } from "@/types/activity";
 import { databaseService, ActivityLogEntry } from "./database/db";
+
+/**
+ * Simple ID generator
+ */
+function generateId(): string {
+  return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+}
 
 /**
  * ActivityLogService
@@ -29,7 +35,7 @@ export class ActivityLogService {
     context?: ActivityContext,
     policyId?: string
   ): Promise<string> {
-    const id = uuidv4();
+    const id = generateId();
 
     // Convert ActivityLog to ActivityLogEntry for database
     const entry: ActivityLogEntry = {
