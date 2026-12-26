@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "privacyos",
     "userInterfaceStyle": "light",
-    "platforms": ["android"],
+    "platforms": ["android", "ios", "web"],
     "android": {
       "package": "com.privacyos.app",
       "allowBackup": false,

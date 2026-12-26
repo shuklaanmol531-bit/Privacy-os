@@ -5,3 +5,5 @@ dist/
 /ios
 expo-env.d.ts
 *.apk
+.vercel
+.env*

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform } from "react-native";
 import Guard, { type DeviceApp } from "../../modules/privacy-guard";
 import { categoryOf } from "../lib/categories";
 
@@ -46,13 +47,17 @@ const icons = new Map<string, string | null>();
 export function AppIcon({ packageName, size = 44 }: { packageName: string; size?: number }) {
   const [loaded, setLoaded] = useState<{ packageName: string; uri: string | null }>();
   const uri = icons.get(packageName) ?? (loaded?.packageName === packageName ? loaded.uri : null);
+  const isWeb = Platform.OS === "web";
+  
   useEffect(() => {
+    if (isWeb || !Guard) return;
     if (icons.has(packageName)) return;
     Guard?.getIcon(packageName).then((value) => {
       icons.set(packageName, value);
       setLoaded({ packageName, uri: value });
     }, () => {});
-  }, [packageName]);
+  }, [packageName, isWeb]);
+  
   return uri ? (
     <Image source={{ uri }} style={{ width: size, height: size }} />
   ) : (
