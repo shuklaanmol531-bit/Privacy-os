@@ -1,18 +1,6 @@
 {
   "regions": ["bom1"],
-  "builds": [
-    {
-      "src": "package.json",
-      "use": "@vercel/static-build",
-      "config": {
-        "distDir": "dist"
-      }
-    }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "/index.html"
-    }
-  ]
+  "buildCommand": "npm run export",
+  "outputDirectory": "dist",
+  "public": true
 }
