@@ -2,16 +2,6 @@
   "regions": ["bom1"],
   "version": 2,
   "public": true,
-  "builds": [
-    {
-      "src": "dist/**",
-      "use": "@vercel/static"
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/"
-    }
-  ]
+  "buildCommand": "npm run export",
+  "outputDirectory": "dist"
 }
