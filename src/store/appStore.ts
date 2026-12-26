@@ -1,117 +1,133 @@
 /**
- * App Store (Zustand)
- * Manages app scan results and app list UI state
+ * App Store
+ * State management for app scanning and app list
+ * Uses Zustand for clean, simple state management
  */
 
 import { create } from "zustand";
-import { InstalledApp } from "@/types";
+import { InstalledApp } from "@/types/app";
 import { appScanningService } from "@/services/appScanning";
 
-interface AppState {
-  // Scanned apps list (in-memory cache)
-  apps: InstalledApp[];
+/**
+ * Sort options for app list
+ */
+export type AppSortOption = "name" | "risk" | "installed" | "permissions";
 
-  // UI state
-  isScanning: boolean;
-  scanProgress: number; // 0–100
-  scanError: string | null;
-  selectedApp: InstalledApp | null;
-
-  // Filter/sort state
-  sortBy: "name" | "permissions_count" | "last_scanned";
-  filterCategory: string | null;
+/**
+ * Filter options for app list
+ */
+export interface AppFilters {
   searchQuery: string;
-
-  // Actions
-  startScan(): Promise<void>;
-  selectApp(id: string): void;
-  clearScan(): void;
-  setSortBy(sortBy: "name" | "permissions_count" | "last_scanned"): void;
-  setFilter(category: string | null): void;
-  setSearchQuery(query: string): void;
-  getFilteredAndSortedApps(): InstalledApp[];
+  dangerousOnly: boolean;
+  systemAppsHidden: boolean;
+  categoryFilter?: string;
 }
 
-export const useAppStore = create<AppState>((set, get) => ({
+/**
+ * App Store State
+ */
+interface AppStoreState {
+  // Data
+  apps: InstalledApp[];
+  selectedApp: InstalledApp | null;
+
+  // UI State
+  isScanning: boolean;
+  scanProgress: number;
+  scanError: string | null;
+
+  // Filters and sorting
+  filters: AppFilters;
+  sortBy: AppSortOption;
+
+  // Actions
+  startScan: (onProgress?: (progress: number) => void) => Promise<void>;
+  cancelScan: () => void;
+  selectApp: (app: InstalledApp) => void;
+  deselectApp: () => void;
+  updateFilters: (filters: Partial<AppFilters>) => void;
+  setSortBy: (sortBy: AppSortOption) => void;
+  getFilteredApps: () => InstalledApp[];
+  getSortedApps: (apps: InstalledApp[]) => InstalledApp[];
+  clearApps: () => void;
+}
+
+/**
+ * Create app store
+ */
+export const useAppStore = create<AppStoreState>((set, get) => ({
+  // Initial state
   apps: [],
+  selectedApp: null,
   isScanning: false,
   scanProgress: 0,
   scanError: null,
-  selectedApp: null,
+  filters: {
+    searchQuery: "",
+    dangerousOnly: false,
+    systemAppsHidden: true,
+  },
   sortBy: "name",
-  filterCategory: null,
-  searchQuery: "",
 
-  startScan: async () => {
-    set({
-      isScanning: true,
-      scanProgress: 0,
-      scanError: null,
-      apps: [],
-    });
+  // Actions
+  startScan: async (onProgress?: (progress: number) => void) => {
+    set({ isScanning: true, scanError: null, scanProgress: 0 });
 
     try {
-      const apps = await appScanningService.scanWithProgress((progress) => {
-        set({ scanProgress: progress.percentage });
+      const scannedApps = await appScanningService.scanInstalledApps((progress) => {
+        set({ scanProgress: progress });
+        onProgress?.(progress);
       });
 
       set({
-        apps: apps.map((app) => ({
-          ...app,
-          category: appScanningService.categorizeApp(app),
-        })),
+        apps: scannedApps,
         isScanning: false,
         scanProgress: 100,
       });
     } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown scanning error";
       set({
         isScanning: false,
-        scanError: error instanceof Error ? error.message : "Unknown error",
+        scanError: errorMessage,
+        scanProgress: 0,
       });
+      throw error;
     }
   },
 
-  selectApp: (id: string) => {
-    const { apps } = get();
-    const app = apps.find((a) => a.id === id);
-    set({ selectedApp: app || null });
+  cancelScan: () => {
+    set({ isScanning: false, scanProgress: 0 });
   },
 
-  clearScan: () => {
-    set({
-      apps: [],
-      isScanning: false,
-      scanProgress: 0,
-      scanError: null,
-      selectedApp: null,
-    });
+  selectApp: (app: InstalledApp) => {
+    set({ selectedApp: app });
   },
 
-  setSortBy: (sortBy) => {
+  deselectApp: () => {
+    set({ selectedApp: null });
+  },
+
+  updateFilters: (newFilters: Partial<AppFilters>) => {
+    set((state) => ({
+      filters: {
+        ...state.filters,
+        ...newFilters,
+      },
+    }));
+  },
+
+  setSortBy: (sortBy: AppSortOption) => {
     set({ sortBy });
   },
 
-  setFilter: (category) => {
-    set({ filterCategory: category });
-  },
+  getFilteredApps: () => {
+    const { apps, filters } = get();
+    let filtered = [...apps];
 
-  setSearchQuery: (query) => {
-    set({ searchQuery: query });
-  },
-
-  getFilteredAndSortedApps: () => {
-    const { apps, sortBy, filterCategory, searchQuery } = get();
-
-    let filtered = apps;
-
-    // Apply category filter
-    if (filterCategory) {
-      filtered = filtered.filter((app) => app.category === filterCategory);
-    }
-
-    // Apply search query
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
+    // Apply search filter
+    if (filters.searchQuery) {
+      const query = filters.searchQuery.toLowerCase();
       filtered = filtered.filter(
         (app) =>
           app.appName.toLowerCase().includes(query) ||
@@ -119,16 +135,86 @@ export const useAppStore = create<AppState>((set, get) => ({
       );
     }
 
-    // Apply sorting
-    const sorted = [...filtered];
-    if (sortBy === "name") {
-      sorted.sort((a, b) => a.appName.localeCompare(b.appName));
-    } else if (sortBy === "permissions_count") {
-      sorted.sort((a, b) => (b.permissions?.length ?? 0) - (a.permissions?.length ?? 0));
-    } else if (sortBy === "last_scanned") {
-      sorted.sort((a, b) => b.lastSeen - a.lastSeen);
+    // Apply system app filter
+    if (filters.systemAppsHidden) {
+      filtered = filtered.filter((app) => !app.isSystemApp);
+    }
+
+    // Apply dangerous permissions filter
+    if (filters.dangerousOnly) {
+      filtered = filtered.filter((app) => {
+        const dangerousPerms = appScanningService.getDangerousPermissions(
+          app.permissions || []
+        );
+        return dangerousPerms.length > 0;
+      });
+    }
+
+    // Apply category filter
+    if (filters.categoryFilter) {
+      filtered = filtered.filter(
+        (app) =>
+          appScanningService.categorizeApp(app) === filters.categoryFilter
+      );
+    }
+
+    // Sort the filtered list
+    return get().getSortedApps(filtered);
+  },
+
+  getSortedApps: (apps: InstalledApp[]) => {
+    const { sortBy } = get();
+    const sorted = [...apps];
+
+    switch (sortBy) {
+      case "name":
+        sorted.sort((a, b) => a.appName.localeCompare(b.appName));
+        break;
+
+      case "risk":
+        sorted.sort((a, b) => {
+          const dangerousA = appScanningService.getDangerousPermissions(
+            a.permissions || []
+          ).length;
+          const dangerousB = appScanningService.getDangerousPermissions(
+            b.permissions || []
+          ).length;
+          return dangerousB - dangerousA; // Higher risk first
+        });
+        break;
+
+      case "installed":
+        sorted.sort((a, b) => (b.firstSeen || 0) - (a.firstSeen || 0));
+        break;
+
+      case "permissions":
+        sorted.sort(
+          (a, b) => (b.permissions?.length || 0) - (a.permissions?.length || 0)
+        );
+        break;
     }
 
     return sorted;
   },
+
+  clearApps: () => {
+    set({
+      apps: [],
+      selectedApp: null,
+      scanProgress: 0,
+      scanError: null,
+    });
+  },
 }));
+
+/**
+ * Hook to get filtered and sorted apps
+ */
+export const useFilteredApps = () => {
+  const apps = useAppStore((state) => state.apps);
+  const filters = useAppStore((state) => state.filters);
+  const sortBy = useAppStore((state) => state.sortBy);
+  const getFilteredApps = useAppStore((state) => state.getFilteredApps);
+
+  return getFilteredApps();
+};

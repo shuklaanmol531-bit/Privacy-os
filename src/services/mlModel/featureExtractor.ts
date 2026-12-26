@@ -31,7 +31,7 @@ export class FeatureExtractor {
 
     // 5. User allow ratio for this permission type
     const permissionHistory = activityLogs.filter((log) =>
-      log.permission?.includes(permission)
+      log.permissionId?.includes(permission)
     );
     if (permissionHistory.length > 0) {
       const allowCount = permissionHistory.filter(
@@ -51,7 +51,7 @@ export class FeatureExtractor {
     features.timeOfDay = hour / 24; // Normalize to 0-1
 
     // 8. Is on Wi-Fi (placeholder)
-    features.isOnWifi = false; // Would be populated from device state
+    features.isOnWifi = 0; // Would be populated from device state
 
     // 9. App install age in days
     const installAgeMs = Date.now() - app.firstSeen;

@@ -1,14 +1,11 @@
 /**
  * Bottom Tab Navigation Layout
- * Expo Router configuration for 5-tab navigation
- * Routes: Home, Assistant, Apps, Policies, Settings
+ * Material Design 3 bottom tab navigation
+ * Routes: Dashboard, Scanner, Policies, Activity, Settings
  */
 
 import { Tabs } from 'expo-router';
 import { StyleSheet } from 'react-native';
-
-import { CustomTabBar } from '@/components/custom-tab-bar';
-import { COLORS } from '@/constants';
 
 export default function TabLayout() {
   return (
@@ -16,31 +13,23 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: styles.tabBar,
-        sceneStyle: styles.scene,
+        tabBarActiveTintColor: '#2196F3',
+        tabBarInactiveTintColor: '#999999',
       }}
-      tabBar={(props) => <TabBarWrapper {...props} />}
     >
       <Tabs.Screen
-        name="index"
+        name="dashboard"
         options={{
-          title: 'Home',
-          href: '/' as any,
+          title: 'Dashboard',
+          tabBarLabel: 'Dashboard',
         }}
       />
 
       <Tabs.Screen
-        name="assistant"
+        name="scanner"
         options={{
-          title: 'Assistant',
-          href: '/assistant' as any,
-        }}
-      />
-
-      <Tabs.Screen
-        name="applications"
-        options={{
-          title: 'Apps',
-          href: '/applications' as any,
+          title: 'Scanner',
+          tabBarLabel: 'Scanner',
         }}
       />
 
@@ -48,7 +37,15 @@ export default function TabLayout() {
         name="policies"
         options={{
           title: 'Policies',
-          href: '/policies' as any,
+          tabBarLabel: 'Policies',
+        }}
+      />
+
+      <Tabs.Screen
+        name="activity"
+        options={{
+          title: 'Activity',
+          tabBarLabel: 'Activity',
         }}
       />
 
@@ -56,59 +53,19 @@ export default function TabLayout() {
         name="settings"
         options={{
           title: 'Settings',
-          href: '/settings' as any,
+          tabBarLabel: 'Settings',
         }}
       />
     </Tabs>
   );
 }
 
-function TabBarWrapper(props: any) {
-  const { state, navigation } = props;
-  const TAB_ICONS: Record<string, 'house' | 'message-square' | 'grid' | 'shield' | 'settings'> = {
-    index: 'house',
-    assistant: 'message-square',
-    applications: 'grid',
-    policies: 'shield',
-    settings: 'settings',
-  };
-
-  const TAB_LABELS: Record<string, string> = {
-    index: 'Home',
-    assistant: 'Assistant',
-    applications: 'Apps',
-    policies: 'Policies',
-    settings: 'Settings',
-  };
-
-  const tabs = state.routes.map((route: any, index: number) => ({
-    name: route.name,
-    label: TAB_LABELS[route.name] || route.name,
-    icon: TAB_ICONS[route.name] || 'grid',
-    onPress: () => {
-      const event = navigation.emit({
-        type: 'tabPress',
-        target: route.key,
-        canPreventDefault: true,
-      });
-
-      if (!event.defaultPrevented) {
-        navigation.navigate({ name: route.name, merge: true });
-      }
-    },
-    isFocused: state.index === index,
-  }));
-
-  return <CustomTabBar tabs={tabs} />;
-}
-
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: COLORS.dark.bg,
-    borderTopColor: COLORS.dark.border,
+    backgroundColor: '#1E1E1E',
+    borderTopColor: '#333333',
     borderTopWidth: 1,
-  },
-  scene: {
-    backgroundColor: COLORS.dark.bg,
+    elevation: 8,
+    shadowOpacity: 0.1,
   },
 });

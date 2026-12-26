@@ -8,11 +8,10 @@
 
 import { useEffect, useState } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
-import { Stack, useRootNavigationState } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useColorScheme } from 'react-native';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { databaseService } from '@/services/database/db';
 import { usePolicyStore } from '@/store/policyStore';
 
 SplashScreen.preventAutoHideAsync();
@@ -20,21 +19,16 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const [appReady, setAppReady] = useState(false);
-  const initializeStore = usePolicyStore((state) => state.initializeStore);
-  const shouldShowOnboarding = usePolicyStore((state) => state.shouldShowOnboarding);
-  const hasHydrated = usePolicyStore((state) => state._hasHydrated);
-  const rootNavigationState = useRootNavigationState();
+  const loadPolicies = usePolicyStore((state) => state.loadPolicies);
 
   useEffect(() => {
     const initializeApp = async () => {
       try {
-        // Wait for store to hydrate from storage
-        if (!hasHydrated) {
-          return;
-        }
+        // Initialize database
+        await databaseService.initDatabase();
 
-        // Initialize the store (load sample data, etc.)
-        await initializeStore();
+        // Load policies from database
+        await loadPolicies();
         
         // Hide splash screen after initialization
         await SplashScreen.hideAsync();
@@ -46,10 +40,11 @@ export default function RootLayout() {
     };
 
     initializeApp();
-  }, [initializeStore, hasHydrated]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  if (!appReady || !rootNavigationState?.key) {
-    return <AnimatedSplashOverlay />;
+  if (!appReady) {
+    return null;
   }
 
   return (
@@ -58,7 +53,6 @@ export default function RootLayout() {
         screenOptions={{
           headerShown: false,
         }}
-        initialRouteName={shouldShowOnboarding ? 'onboarding' : '(tabs)'}
       >
         {/* Tab-based screens */}
         <Stack.Screen
@@ -68,52 +62,18 @@ export default function RootLayout() {
           }}
         />
 
-        {/* Onboarding screen */}
+        {/* App Detail */}
         <Stack.Screen
-          name="onboarding"
-          options={{
-            headerShown: false,
-          }}
-        />
-
-        {/* Nested screens - policy management */}
-        <Stack.Screen
-          name="policy"
-          options={{
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="policy/create"
-          options={{
-            headerShown: false,
-            presentation: 'modal',
-          }}
-        />
-        <Stack.Screen
-          name="policy/[id]"
-          options={{
-            headerShown: false,
-            presentation: 'modal',
-          }}
-        />
-        <Stack.Screen
-          name="policy/[id]/edit"
+          name="app-detail/[id]"
           options={{
             headerShown: false,
             presentation: 'modal',
           }}
         />
 
-        {/* Nested screens - application details */}
+        {/* Policy Builder */}
         <Stack.Screen
-          name="application"
-          options={{
-            headerShown: false,
-          }}
-        />
-        <Stack.Screen
-          name="application/[id]"
+          name="policy-builder/index"
           options={{
             headerShown: false,
             presentation: 'modal',

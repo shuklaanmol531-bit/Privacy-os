@@ -138,3 +138,17 @@ export class ActivityLogService {
     return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   }
 }
+
+// Singleton instance
+let instance: ActivityLogService | null = null;
+
+export function getActivityLogService(): ActivityLogService {
+  if (!instance) {
+    // Initialize with DAO - this will be injected properly later
+    const dao = new ActivityLogDao();
+    instance = new ActivityLogService(dao);
+  }
+  return instance;
+}
+
+export const activityLogService = new ActivityLogService(new ActivityLogDao());

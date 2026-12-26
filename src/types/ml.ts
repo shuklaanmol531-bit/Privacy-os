@@ -14,21 +14,22 @@ export interface MLTrainingData {
 
 /**
  * Feature vector for ML model
- * 20-30 normalized features
+ * 20-30 normalized features (all numbers, normalized to 0-1)
  */
 export interface FeatureVector {
-  appCategory?: string;
-  permissionsRequested?: number;
-  publisherId?: string;
-  permissionCategory?: string;
-  userAllowRatio?: number;
-  previousDecisionsCount?: number;
-  timeOfDay?: string;
-  isOnWifi?: boolean;
-  appInstallAgeDays?: number;
-  batteryPercentage?: number;
-  deviceStateFeatures?: Record<string, number>;
-  [key: string]: any;
+  appCategory: number;
+  permissionsRequested: number;
+  publisherId: number;
+  permissionCategory: number;
+  userAllowRatio: number;
+  previousDecisionsCount: number;
+  timeOfDay: number;
+  isOnWifi: number;
+  appInstallAgeDays: number;
+  batteryPercentage: number;
+  isSystemApp: number;
+  isDangerousPermission: number;
+  [key: string]: number;
 }
 
 /**
