@@ -1,7 +1,3 @@
 {
-  "regions": ["bom1"],
-  "version": 2,
-  "public": true,
-  "buildCommand": "npm run export",
-  "outputDirectory": "dist"
+  "regions": ["bom1"]
 }
