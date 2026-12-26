@@ -1,12 +1,17 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { Platform } from "react-native";
 import Guard from "../../modules/privacy-guard";
 import { C, Empty, s } from "../components/ui";
 import { StoreProvider } from "../lib/store";
 import { View } from "react-native";
 
 export default function RootLayout() {
-  if (!Guard) {
+  // Allow web to show the app, only block non-web platforms without Guard
+  const isWeb = Platform.OS === "web";
+  const shouldBlock = !isWeb && !Guard;
+
+  if (shouldBlock) {
     return (
       <View style={[s.screen, { justifyContent: "center" }]}>
         <Empty
@@ -17,6 +22,7 @@ export default function RootLayout() {
       </View>
     );
   }
+
   return (
     <StoreProvider>
       <StatusBar style="light" />
