@@ -58,7 +58,7 @@ const MOCK_APPS: InstalledApp[] = [
     permissions: ["location", "camera", "microphone", "contacts"],
   },
   {
-    id: uuidv4(),
+    id: generateId(),
     packageId: "com.google.android.gm",
     appName: "Gmail",
     version: "2024.1.5",
