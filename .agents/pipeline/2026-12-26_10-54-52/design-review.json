@@ -1,0 +1,123 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "reviewDate": "2026-12-26",
+  "findings": [
+    {
+      "id": 1,
+      "severity": "HIGH",
+      "title": "SQLite Adoption Not Reflected in Current Codebase",
+      "summary": "Design claims to replace AsyncStorage with SQLite, but AsyncStorage is still the primary storage with no migration strategy specified.",
+      "location": "Design: Technology Stack & Architecture Decisions, Data Layer overview",
+      "fix": "Add a Migration Strategy section specifying one-time migration from AsyncStorage to SQLite on app startup, with rollback logic."
+    },
+    {
+      "id": 2,
+      "severity": "HIGH",
+      "title": "New Services Layer Not Integrated Into Zustand",
+      "summary": "Five new services (App Scanning, Permission Monitoring, ML, Activity Logging, Policy Enforcement) are described but lack integration pattern into React components and Zustand.",
+      "location": "Design: Services Layer, Integration Points & Data Flow",
+      "fix": "Add Service Instantiation & Dependency Injection section with explicit pseudo-code showing either singleton services + hooks or services as Zustand actions."
+    },
+    {
+      "id": 3,
+      "severity": "HIGH",
+      "title": "Sample Data (SAMPLE_POLICIES) Still Hardcoded",
+      "summary": "Design states sample data will be removed, but SAMPLE_POLICIES still exists in constants and is seeded in policyStore on first run.",
+      "location": "Requirements: Assumptions #7, Design: Data Schema, Integration Points",
+      "fix": "Specify phased approach: Phase 1 (this release) removes seeding; Phase 2 (future) provides optional migration. Update onboarding to show empty state design."
+    },
+    {
+      "id": 4,
+      "severity": "HIGH",
+      "title": "TensorFlow.js Not in Dependencies",
+      "summary": "Design extensively describes ML using TensorFlow.js, but neither @tensorflow/tfjs nor @tensorflow/tfjs-react-native is in package.json.",
+      "location": "Design: ML Model Service, Requirements Req 3.1.1",
+      "fix": "Add pre-implementation checklist: install via npx @expo/agent-cli install, verify Expo Go compatibility (likely requires dev build), test on target devices, measure bundle size impact."
+    },
+    {
+      "id": 5,
+      "severity": "HIGH",
+      "title": "Ambiguous Scope: Cloud Sync In or Out?",
+      "summary": "Design claims cloud sync is deferred to future, but Requirements Req 6.3 describes it in detail, and Settings screen references backup status and Sync Now button.",
+      "location": "Requirements Assumptions #3, Req 6.3; Design: Deployment & Configuration, Settings Screen",
+      "fix": "Choose Option A (recommended): Remove cloud sync from MVP—delete backup controls from Settings, clarify export/import as workaround. Document as v2.0 feature."
+    },
+    {
+      "id": 6,
+      "severity": "MEDIUM",
+      "title": "Zustand Store Architecture Contradiction",
+      "summary": "Design states Zustand manages UI-state only while SQLite holds data, but policyStore currently persists all policy data via persist middleware. Unclear how to separate concerns.",
+      "location": "Design: Technology Stack & Architecture Decisions",
+      "fix": "Provide explicit pseudo-code showing separate usePolicyUIStore (no persist) vs usePolicyDataStore (in-memory cache, loads from SQLite), with app initialization effect."
+    },
+    {
+      "id": 7,
+      "severity": "MEDIUM",
+      "title": "iOS Permission Interception Scope Unclear",
+      "summary": "Design limits iOS to app-foreground monitoring only, but feature parity limitations are not explicitly listed. Acceptance criteria don't qualify which tests apply to which platform.",
+      "location": "Requirements Req 1.3, 5.1.2; Design: section 5; Acceptance Criteria #15–20",
+      "fix": "Add Feature Parity Matrix table showing which features work on Android vs iOS. Update Acceptance Criteria with platform qualifiers (e.g., 'On Android: Permission access attempts are logged...')."
+    },
+    {
+      "id": 8,
+      "severity": "MEDIUM",
+      "title": "Ambiguous Error Handling for Concurrent Database Access",
+      "summary": "Design specifies retry logic for database locking, but Expo SQLite is single-threaded. Retries won't solve concurrent write issues; no queue/serialization strategy provided.",
+      "location": "Design: Error Handling & Validation → Database Errors",
+      "fix": "Replace retry logic with DatabaseQueue service that serializes all writes. Specify that all multi-step operations use transactions."
+    },
+    {
+      "id": 9,
+      "severity": "MEDIUM",
+      "title": "Policy Conditions JSON Schema Under-Specified",
+      "summary": "Conditions JSON is documented as simple object without type constraints, validation rules, or combination logic (AND vs OR). Zod schema is not provided.",
+      "location": "Design: Data Schema → policies table, section 2",
+      "fix": "Add strict Zod schema defining PolicyConditionsSchema with all field types, defaults, and validation rules. Document that all conditions are AND-combined."
+    },
+    {
+      "id": 10,
+      "severity": "NIT",
+      "title": "Ambiguous Terminology: Dashboard vs Home Screen",
+      "summary": "Design and requirements use 'Dashboard' inconsistently; some references call it 'Home' or use varying terminology.",
+      "location": "Requirements Req 4.2.1, Design Navigation Structure, files to create",
+      "fix": "Standardize on 'Dashboard' everywhere (screen name, file name, navigation label)."
+    },
+    {
+      "id": 11,
+      "severity": "NIT",
+      "title": "Missing Clarity: ML Model Minimum Training Data",
+      "summary": "Requirements specify 20 decisions minimum (Req 3.2.2) but Acceptance Criteria #14 targets 70% accuracy at 50 examples. Ambiguous whether minimum is 20 or 50.",
+      "location": "Requirements Req 3.2.2 vs Acceptance Criteria #14",
+      "fix": "Clarify in design: Model training begins at 20 examples; accuracy target ≥70% is measured at 50 examples. Early recommendations may be less reliable."
+    }
+  ],
+  "highCount": 5,
+  "mediumCount": 4,
+  "nitCount": 2,
+  "verifiedAssumptions": [
+    "Expo Router is configured in app.json pointing to src/app/",
+    "Zustand 5.x is set up with persist middleware in policyStore.ts",
+    "TypeScript strict mode is configured",
+    "Zod is available for schema validation",
+    "NativeWind 4.x is configured with Expo UI",
+    "Clean architecture pattern exists (services, components, store, utils, constants, types directories)",
+    "AsyncStorage is current primary storage mechanism via asyncStorageImpl"
+  ],
+  "unverifiedOrWrongAssumptions": [
+    "SQLite has been implemented as primary storage (WRONG: still using AsyncStorage, expo-sqlite installed but unused)",
+    "AsyncStorage replaced with SQLite (WRONG: not done; design is prescriptive, not descriptive)",
+    "Sample data removed from constants (WRONG: SAMPLE_POLICIES still exists and is seeded)",
+    "App scanning service with PackageManager (NOT VERIFIED: no service exists)",
+    "TensorFlow.js ML model infrastructure (NOT VERIFIED: no installation, no service files)",
+    "Real-time permission monitoring with WorkManager (NOT VERIFIED: no service)",
+    "appStore.ts exists (NOT VERIFIED: does not exist; only policyStore.ts)",
+    "Service directories created (NOT VERIFIED: none exist)"
+  ],
+  "recommendation": "CHANGES_REQUESTED. Design must be revised to reflect current codebase state and address critical ambiguities before implementation. Prioritize: (1) Migration strategy AsyncStorage→SQLite, (2) Service injection pattern, (3) Sample data removal plan, (4) TensorFlow.js compatibility testing, (5) Cloud sync scope decision.",
+  "nextSteps": [
+    "Address all HIGH findings; consider MEDIUM for clarification",
+    "Circulate revised design for stakeholder sign-off",
+    "Update acceptance criteria with platform qualifiers (Android/iOS)",
+    "Create phased implementation roadmap per sprint"
+  ]
+}

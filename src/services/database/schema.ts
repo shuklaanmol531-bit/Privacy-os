@@ -8,12 +8,49 @@ import { SQLiteDatabase } from "expo-sqlite";
 /**
  * Database schema version
  */
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 /**
  * SQL statements for creating tables
  */
 export const CREATE_TABLES = `
+  -- Apps table: metadata about scanned applications
+  CREATE TABLE IF NOT EXISTS apps (
+    id TEXT PRIMARY KEY,
+    package_id TEXT NOT NULL UNIQUE,
+    app_name TEXT NOT NULL,
+    icon BLOB,
+    version TEXT,
+    installer_source TEXT,
+    category TEXT,
+    is_system_app BOOLEAN DEFAULT 0,
+    scanned_at INTEGER NOT NULL,
+    first_seen INTEGER NOT NULL,
+    last_seen INTEGER NOT NULL
+  );
+
+  -- Permissions table: permission metadata (read-only, populated at init)
+  CREATE TABLE IF NOT EXISTS permissions (
+    id TEXT PRIMARY KEY,
+    permission_name TEXT NOT NULL UNIQUE,
+    permission_category TEXT NOT NULL,
+    is_dangerous BOOLEAN NOT NULL,
+    description TEXT,
+    platform TEXT
+  );
+
+  -- App_permissions: junction table mapping apps to permissions
+  CREATE TABLE IF NOT EXISTS app_permissions (
+    id TEXT PRIMARY KEY,
+    app_id TEXT NOT NULL,
+    permission_id TEXT NOT NULL,
+    is_granted BOOLEAN,
+    requested_at INTEGER NOT NULL,
+    FOREIGN KEY (app_id) REFERENCES apps(id) ON DELETE CASCADE,
+    FOREIGN KEY (permission_id) REFERENCES permissions(id),
+    UNIQUE(app_id, permission_id)
+  );
+
   -- Policies table: stores user-defined privacy policies
   CREATE TABLE IF NOT EXISTS policies (
     id TEXT PRIMARY KEY NOT NULL,
@@ -26,40 +63,88 @@ export const CREATE_TABLES = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     created_timestamp INTEGER NOT NULL,
-    updated_timestamp INTEGER NOT NULL
+    updated_timestamp INTEGER NOT NULL,
+    app_id TEXT,
+    permission_id TEXT,
+    policy_action TEXT CHECK(policy_action IN ('ALLOW', 'DENY', 'ASK', 'ASK_ONCE')),
+    conditions JSON,
+    ml_confidence REAL DEFAULT 0.0,
+    FOREIGN KEY (app_id) REFERENCES apps(id) ON DELETE CASCADE,
+    FOREIGN KEY (permission_id) REFERENCES permissions(id)
   );
 
-  -- Applications cache table: caches app metadata for quick access
-  CREATE TABLE IF NOT EXISTS applications (
-    id TEXT PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL,
-    category TEXT NOT NULL,
-    icon TEXT,
-    platform_availability TEXT NOT NULL,
-    supported_permissions TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  -- Activity log table: tracks policy operations and verification events
+  -- Activity log table: tracks policy operations and permission access
   CREATE TABLE IF NOT EXISTS activity_logs (
     id TEXT PRIMARY KEY NOT NULL,
     policy_id TEXT,
-    action_type TEXT NOT NULL CHECK(action_type IN ('POLICY_CREATED', 'POLICY_UPDATED', 'POLICY_DELETED', 'VERIFICATION_STARTED', 'VERIFICATION_COMPLETED', 'VERIFICATION_FAILED', 'USER_ACTION_REQUIRED')),
+    action_type TEXT NOT NULL CHECK(action_type IN ('POLICY_CREATED', 'POLICY_UPDATED', 'POLICY_DELETED', 'VERIFICATION_STARTED', 'VERIFICATION_COMPLETED', 'VERIFICATION_FAILED', 'USER_ACTION_REQUIRED', 'GRANTED', 'DENIED', 'PROMPTED')),
     description TEXT NOT NULL,
     metadata TEXT,
     created_at TEXT NOT NULL,
     created_timestamp INTEGER NOT NULL,
-    FOREIGN KEY (policy_id) REFERENCES policies(id) ON DELETE SET NULL
+    app_id TEXT,
+    permission_id TEXT,
+    action_taken TEXT,
+    timestamp INTEGER,
+    context JSON,
+    FOREIGN KEY (policy_id) REFERENCES policies(id) ON DELETE SET NULL,
+    FOREIGN KEY (app_id) REFERENCES apps(id) ON DELETE SET NULL,
+    FOREIGN KEY (permission_id) REFERENCES permissions(id)
+  );
+
+  -- ML training data: stores training examples for model
+  CREATE TABLE IF NOT EXISTS ml_training_data (
+    id TEXT PRIMARY KEY,
+    app_id TEXT NOT NULL,
+    permission_id TEXT NOT NULL,
+    user_decision TEXT NOT NULL CHECK(user_decision IN ('ALLOW', 'DENY', 'ASK')),
+    features JSON NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (app_id) REFERENCES apps(id) ON DELETE CASCADE,
+    FOREIGN KEY (permission_id) REFERENCES permissions(id)
+  );
+
+  -- Model versions: stores ML model snapshots
+  CREATE TABLE IF NOT EXISTS model_versions (
+    id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL UNIQUE,
+    model_data BLOB NOT NULL,
+    created_at INTEGER NOT NULL,
+    training_examples_count INTEGER NOT NULL,
+    validation_accuracy REAL,
+    is_active BOOLEAN DEFAULT 0
+  );
+
+  -- Error logs: tracks application errors
+  CREATE TABLE IF NOT EXISTS error_logs (
+    id TEXT PRIMARY KEY,
+    message TEXT NOT NULL,
+    stack TEXT,
+    context JSON,
+    severity TEXT NOT NULL,
+    timestamp INTEGER NOT NULL
   );
 
   -- Create indexes for better query performance
+  CREATE INDEX IF NOT EXISTS idx_apps_package_id ON apps(package_id);
+  CREATE INDEX IF NOT EXISTS idx_apps_category ON apps(category);
+  CREATE INDEX IF NOT EXISTS idx_permissions_category ON permissions(permission_category);
+  CREATE INDEX IF NOT EXISTS idx_permissions_is_dangerous ON permissions(is_dangerous);
+  CREATE INDEX IF NOT EXISTS idx_app_permissions_app_id ON app_permissions(app_id);
+  CREATE INDEX IF NOT EXISTS idx_app_permissions_permission_id ON app_permissions(permission_id);
   CREATE INDEX IF NOT EXISTS idx_policies_application_id ON policies(application_id);
+  CREATE INDEX IF NOT EXISTS idx_policies_app_id ON policies(app_id);
+  CREATE INDEX IF NOT EXISTS idx_policies_permission_id ON policies(permission_id);
   CREATE INDEX IF NOT EXISTS idx_policies_status ON policies(status);
   CREATE INDEX IF NOT EXISTS idx_policies_created_at ON policies(created_timestamp);
+  CREATE INDEX IF NOT EXISTS idx_policies_updated_at ON policies(updated_at);
   CREATE INDEX IF NOT EXISTS idx_activity_logs_policy_id ON activity_logs(policy_id);
+  CREATE INDEX IF NOT EXISTS idx_activity_logs_app_id ON activity_logs(app_id);
+  CREATE INDEX IF NOT EXISTS idx_activity_logs_permission_id ON activity_logs(permission_id);
   CREATE INDEX IF NOT EXISTS idx_activity_logs_action_type ON activity_logs(action_type);
-  CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_timestamp);
+  CREATE INDEX IF NOT EXISTS idx_activity_logs_timestamp ON activity_logs(timestamp);
+  CREATE INDEX IF NOT EXISTS idx_ml_training_data_created_at ON ml_training_data(created_at);
+  CREATE INDEX IF NOT EXISTS idx_error_logs_timestamp ON error_logs(timestamp);
 `;
 
 /**
