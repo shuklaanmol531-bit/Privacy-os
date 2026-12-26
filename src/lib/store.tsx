@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, AppState } from "react-native";
+import { Alert, AppState, Platform } from "react-native";
 import Guard, { type DeviceApp, type Status } from "../../modules/privacy-guard";
 import { groupPermissions } from "./categories";
 
@@ -29,6 +29,8 @@ const namesFor = (app: DeviceApp, categoryId: string) =>
 /** Re-apply saved rules, e.g. after an app was reinstalled or enforcement was just enabled. */
 async function enforce(apps: DeviceApp[], rules: Rules): Promise<boolean> {
   let changed = false;
+  if (!Guard) return changed;
+  
   for (const app of apps) {
     for (const categoryId of rules[app.packageName] ?? []) {
       const open = groupPermissions(app)
@@ -48,7 +50,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [apps, setApps] = useState<DeviceApp[]>([]);
   const [rules, setRules] = useState<Rules>({});
   const [status, setStatus] = useState<Status | null>(null);
-  const [loading, setLoading] = useState(Guard !== null);
+  const isWeb = Platform.OS === "web";
+  const [loading, setLoading] = useState(!isWeb && Guard !== null);
   const [error, setError] = useState<string | null>(null);
   const rulesRef = useRef<Rules>({});
   const loaded = useRef<Promise<void> | null>(null);
@@ -69,7 +72,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(() => {
     return serial(async () => {
-      if (!Guard) return;
+      if (!Guard || isWeb) return;
       setLoading(true);
       try {
         await loadRules();
@@ -88,19 +91,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     });
-  }, [serial]);
+  }, [serial, isWeb]);
 
   // Rescan whenever the user returns to the app (for example from Settings)
   useEffect(() => {
-    refresh();
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") refresh();
-    });
-    return () => sub.remove();
-  }, [refresh]);
+    if (!isWeb) {
+      refresh();
+      const sub = AppState.addEventListener("change", (s) => {
+        if (s === "active") refresh();
+      });
+      return () => sub.remove();
+    }
+  }, [refresh, isWeb]);
 
   const setRule = async (app: DeviceApp, categoryId: string, blocked: boolean) => {
-    if (!Guard) return;
+    if (!Guard || isWeb) return;
     try {
       await loadRules();
       const current = new Set(rulesRef.current[app.packageName] ?? []);
@@ -137,7 +142,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const release = async () => {
-    if (!Guard) return;
+    if (!Guard || isWeb) return;
     try {
       // Clear rules first so the next scan does not re-apply them
       rulesRef.current = {};
